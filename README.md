@@ -1,4 +1,4 @@
-# DABU - .NET Assembly Blob Unpacker
+# DABU - .NET Xamarin/MAUI Assembly Blob Unpacker
 DABU is a tool for unpacking .NET assemblies (DLL files) from an `assemblies.blob` file. It is implemented in C and exposes an interface for easy integration and portability across other programming languages.
 
 - A cli tool can be found under `cli` directory.
