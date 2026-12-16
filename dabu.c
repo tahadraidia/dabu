@@ -161,17 +161,24 @@ hash_get(
 
 void dabu_free(dabu_ctx **ctx)
 {
-	if (ctx && *ctx && (*ctx)->assemblies)
+	if (!ctx || !*ctx)
+		return;
+
+	dabu_ctx *c = *ctx;
+	if (c->assemblies && c->count)
 	{
-		if ((*ctx)->assemblies)
+		for(size_t i = 0; i < c->count; i++)
 		{
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
+			free(c->assemblies[i].data);
+			c->assemblies[i].data = NULL;
 		}
 
-		free((*ctx));
-		(*ctx) = NULL;
+		free(c->assemblies);
+		c->assemblies = NULL;
 	}
+
+	free(c);
+	*ctx = NULL;
 }
 
 dabu_err
