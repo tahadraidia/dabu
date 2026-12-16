@@ -1,90 +1,115 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <stdbool.h>
 
 #include "../dabu.h"
 
-static PyObject* dabu_dump(PyObject* self, PyObject* args) {
-    const char *path = NULL;
-    int dump = 0;
+static PyObject* dabu_py_parse(PyObject* self, PyObject* args) {
 
-    if (!PyArg_ParseTuple(args, "si", &path, &dump)) {
-        return PyList_New(0);
+    dabu_ctx *ctx           = NULL;
+    dabu_err err            = DABU_OK;
+    Py_buffer blob          = { 0 };
+    Py_buffer manifest      = { 0 };
+    PyObject *manifest_obj	= Py_None;
+    PyObject *result        = Py_None;
+    bool has_manifest       = false;
+
+    if (!PyArg_ParseTuple(args, "y*|O:dabu_py_parse", &blob, &manifest_obj)) {
+        return NULL;
     }
 
-    if (!path || !(*path) || strlen(path) <= 0)
-        return PyList_New(0);
-
-    block_T *block = NULL;
-    assembly_T *assembly_list = NULL;
-
-    size_t count = assemblies_dump(&block, path, &assembly_list, dump);
-
-    if (!assembly_list || count == 0)
-        return PyList_New(0);
-
-    PyObject *list = PyList_New(0);
-
-    if (!list)
-        return PyList_New(0);
-
-    assembly_T *iter = assembly_list;
-
-    while (iter)
+    if (manifest_obj != Py_None) 
     {
-        PyObject *dict = PyDict_New();
-        if (!dict)
+        if (PyObject_GetBuffer(manifest_obj,
+                &manifest,
+                PyBUF_SIMPLE) < 0)
         {
-            Py_XDECREF(list);
-            return PyList_New(0);
+            PyBuffer_Release(&blob);
+            return NULL;
         }
-
-        if (iter->name[0] != '\0' || !iter->size)
-        {
-            iter = iter->next;
-        }
-
-        PyObject *name = PyUnicode_FromString(iter->name);
-        PyObject *size = PyLong_FromLong(iter->size);
-        if (!name || !size)
-        {
-            Py_XDECREF(name);
-            Py_XDECREF(size);
-            Py_DECREF(dict);
-            return PyList_New(0);
-        }
-
-        PyDict_SetItemString(dict, "name", name);
-        PyDict_SetItemString(dict, "size", size);
-
-        Py_DECREF(name);
-        Py_DECREF(size);
-
-        if (PyList_Append(list, dict) < 0)
-        {
-            Py_DECREF(dict);
-            Py_DECREF(list);
-            return PyList_New(0);
-        }
-
-        Py_DECREF(dict);
-
-        iter = iter->next;
     }
 
-    block_free(&block);
+    has_manifest = manifest.obj != NULL;
 
-    return list;
+    err = dabu_parse(
+        &ctx,
+        blob.buf,
+        (size_t)blob.len,
+        has_manifest ? manifest.buf : NULL,
+        has_manifest ? (size_t)blob.len : 0
+    ); 
+
+
+    if (err != DABU_OK)
+    {
+        PyErr_Format(PyExc_RuntimeError,
+            "dabu_parse failed: %d", (int)err);
+        goto cleanup;
+    }
+
+    result = PyList_New(0);
+
+    if (!result)
+        goto cleanup;
+
+    size_t count = ctx->count;
+    for (
+        size_t i = 0; 
+        i < count;
+        i++
+    )
+    {
+
+        PyObject *entry = Py_BuildValue(
+            "{s:I,s:K,s:s,s:K,s:K,s:y#}",
+            "hash32",        (unsigned int)ctx->assemblies[i].hash32,
+            "hash64",        (unsigned long long)ctx->assemblies[i].hash64,
+            "assembly_name", has_manifest ? ctx->assemblies[i].name : NULL,
+            "blob_id",       (unsigned long long)ctx->assemblies[i].blob_id,
+            "blob_index",    (unsigned long long)ctx->assemblies[i].blob_idx,
+            "data",          (const char *)ctx->assemblies[i].data, (Py_ssize_t)ctx->assemblies[i].size
+        );
+
+        if (!entry)
+        {
+            Py_CLEAR(result);
+            goto cleanup;
+        }
+
+        int status = PyList_Append(result, entry);
+
+        Py_DECREF(entry);
+
+        if (status < 0)
+        {
+            Py_CLEAR(result);
+            goto cleanup;
+        }
+
+    }
+
+cleanup:
+
+    if (ctx)
+        dabu_free(&ctx);
+
+    if (has_manifest)
+        PyBuffer_Release(&manifest);
+
+    PyBuffer_Release(&blob);
+
+    return result;
 }
 
 static PyMethodDef methods[] = {
-    {"dump", dabu_dump, METH_VARARGS, "Unpacks DLLs from the assemblies.blob file and returns a list of DLLs, or an empty list on failure."},
+    {"parse", dabu_py_parse, METH_VARARGS, "Unpacks DLLs from the assemblies.blob file and returns a list of DLLs, or an empty list on failure."},
     {NULL, NULL, 0, NULL}
 };
 
 static struct PyModuleDef module = {
     PyModuleDef_HEAD_INIT,
     "dabu",
-    ".NET assemblies blob unpacker module written in C",
+    ".NET Xamarin/MAUI assemblies blob unpacker module written in C",
     -1,
     methods
 };
