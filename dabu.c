@@ -323,7 +323,13 @@ dabu_parse_blob(
 		);
 
 		if (err != DABU_OK)
+		{
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
 			return err;
+		}
 
 		err = descriptor_get(
 			asmb,
@@ -335,7 +341,13 @@ dabu_parse_blob(
 		);
 
 		if (err != DABU_OK)
+		{
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
 			return err;
+		}
 
 		err = xalz_get(
 			asmb,
@@ -345,7 +357,13 @@ dabu_parse_blob(
 		);
 
 		if (err != DABU_OK)
+		{
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
 			return err;
+		}
 
 		/* TODO check XALZ signature. */
 
@@ -360,7 +378,15 @@ dabu_parse_blob(
 			asmc);
 
 		if (!r)
+		{
+			free(assembly->data);
+			assembly->data = NULL;
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
 			return DABU_ERR_DECOMPRESS; /* LZ4 decompression failed. */
+		}
 
 		assembly->hash32 = hash32.hash32;
 		assembly->hash64 = hash64.hash64;
