@@ -348,7 +348,7 @@ dabu_parse_blob(
 		int r = lz4_decompress(
 			&asmb[dsc.data_offset + 12],
 			assembly->data,
-			assembly->size,
+			dsc.data_size - 12,
 			assembly->size,
 			asmc);
 
