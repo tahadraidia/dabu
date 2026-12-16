@@ -271,7 +271,7 @@ dabu_parse_blob(
 	uint32_t hash32_table = base + (entries * sizeof(Assembly_Descriptor));
 	uint32_t hash64_table = hash32_table + (gentries * sizeof(Assembly_Hash));
 
-	*ctx = malloc(sizeof(*ctx));
+	*ctx = malloc(sizeof(**ctx));
 
 	if (!*ctx)
 		return DABU_ERR_OOM;
