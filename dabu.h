@@ -45,7 +45,7 @@ typedef struct dabu_ctx dabu_ctx;
 
 dabu_err dabu_parse(dabu_ctx **, const uint8_t *, const size_t, const uint8_t *, const size_t);
 dabu_err dabu_parse_blob(dabu_ctx **, const uint8_t *, const size_t);
-dabu_err dabu_parse_manifest(dabu_ctx **, const size_t, const uint8_t *, const size_t);
+dabu_err dabu_parse_manifest(dabu_ctx **, const uint8_t *, const size_t);
 
 size_t	 dabu_count(const dabu_ctx *);	
 void     dabu_free(dabu_ctx **);
