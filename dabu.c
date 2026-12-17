@@ -378,12 +378,56 @@ dabu_parse_blob(
 		/* TODO check XALZ signature. */
 
 		assembly->size =  xalz.size;
+
+		if (!assembly->size || assembly->size >= asmc)
+		{
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
+			return DABU_ERR_BAD_ENTRY_COUNT;
+		}
+
 		assembly->data = malloc(assembly->size);
 
+		if (!assembly->data)
+		{
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
+			return DABU_ERR_OOM;
+		}
+
+		if (dsc.data_size < ASM_HEADER_SIZE)
+		{
+			free(assembly->data);
+			assembly->data = NULL;
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
+			return DABU_ERR_BAD_ENTRY_COUNT;
+		}
+
+		uint32_t data_offset = dsc.data_offset;
+		uint32_t data_size = dsc.data_size - 12;
+
+		if (data_offset > asmc || data_size > asmc - data_offset)
+		{
+			free(assembly->data);
+			assembly->data = NULL;
+			free((*ctx)->assemblies);
+			(*ctx)->assemblies = NULL;
+			free(*ctx);
+			*ctx = NULL;
+			return DABU_ERR_TRUNCATED;
+		}
+
 		int r = lz4_decompress(
-			&asmb[dsc.data_offset + 12],
+			&asmb[data_offset + 12],
 			assembly->data,
-			dsc.data_size - 12,
+			data_size,
 			assembly->size,
 			asmc);
 
