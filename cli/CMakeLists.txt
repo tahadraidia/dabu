@@ -13,6 +13,6 @@ if(FUZZ)
     set(name "fuzz_dabu_cli")
 endif()
 
-set(src main.c ../lz4.c ../dabu.c)
+set(src main.c ../lib/lz4.c ../dabu_lz4.c ../dabu.c)
 
 add_executable(${name} ${src})
