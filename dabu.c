@@ -225,12 +225,9 @@ dabu_parse(
 
 	if (is_mnf)
 	{
-		for (;i < (*ctx)->count; i++)
-		{
-			err = dabu_parse_manifest(ctx, i, mnf_b, mnf_c);
-			if (err != DABU_OK)
-				return err;
-		}
+        err = dabu_parse_manifest(ctx,mnf_b, mnf_c);
+        if (err != DABU_OK)
+            return err;
 	}
 
 	return DABU_OK;
@@ -435,16 +432,12 @@ dabu_parse_blob(
 dabu_err
 dabu_parse_manifest(
 	dabu_ctx **ctx, 		/* Name field gets updated. */
-	const size_t index,		/* Assembly Indice */
 	const uint8_t *bytes,	/* Actual manifest bytes. */
 	const size_t count		/* Number of bytes of the manifest file. */
 )
 {
 	if (!ctx || !(*ctx))
 		return DABU_ERR_INVALID_ARG;
-
-	if (index >= (*ctx)->count)
-		return DABU_ERR_TRUNCATED;
 
 	if (!bytes || count < DABU_MANIFEST_HEADER_LENGTH)
 		return DABU_ERR_TRUNCATED;
@@ -461,76 +454,81 @@ dabu_parse_manifest(
 		return DABU_ERR_BAD_MAGIC;
 	}
 
-	const uint8_t *line = bytes + DABU_MANIFEST_HEADER_LENGTH;
-	const uint8_t *end = bytes + count;
 
-	while (line < end)
-	{
-		const uint8_t *next_line =
-			memchr(line, '\n', (size_t)(end - line));
+    const size_t c = (*ctx)->count;
+    size_t index = 0;
 
-		const uint8_t *line_end = next_line ? next_line : end;
+    for (; index < c; index++)
+    {
+	    const uint8_t *line = bytes + DABU_MANIFEST_HEADER_LENGTH;
+	    const uint8_t *end = bytes + count;
 
-		size_t length = (size_t)(line_end - line);
+        while (line < end)
+        {
+            const uint8_t *next_line =
+                memchr(line, '\n', (size_t)(end - line));
 
-		/* Strip Windows carriage return. */
-		if (length > 0 && line[length - 1] == '\r')
-			--length;
+            const uint8_t *line_end = next_line ? next_line : end;
 
-		char buffer[4224];
+            size_t length = (size_t)(line_end - line);
 
-		/* Skip empty, oversized or invalid lines. */
-		if (length > 0 &&
-			length < sizeof(buffer) &&
-			!memchr(line, '\0', length))
-		{
-			memcpy(buffer, line, length);
-			buffer[length] = '\0';
+            /* Strip Windows carriage return. */
+            if (length > 0 && line[length - 1] == '\r')
+                --length;
+
+            char buffer[4224];
+
+            /* Skip empty, oversized or invalid lines. */
+            if (length > 0 &&
+                length < sizeof(buffer) &&
+                !memchr(line, '\0', length))
+            {
+                memcpy(buffer, line, length);
+                buffer[length] = '\0';
 
 
-			uint32_t hash32 = 0;
-			uint64_t hash64 = 0;
-			uint32_t blob_id = 0;
-			uint32_t blob_idx = 0;
-			char filename[4096] = {0};
+                uint32_t hash32 = 0;
+                uint64_t hash64 = 0;
+                uint32_t blob_id = 0;
+                uint32_t blob_idx = 0;
+                char filename[4096] = {0};
 
-			if (sscanf(
-					buffer,
-					"0x%" SCNx32 " 0x%" SCNx64
-					" %" SCNu32 " %" SCNu32 " %4095s",
-					&hash32,
-					&hash64,
-					&blob_id,
-					&blob_idx,
-					filename
-			) == 5)
-			{
-				if ((*ctx)->assemblies[index].hash32 == hash32)
-				{
-					size_t name_length = strlen(filename);
+                if (sscanf(
+                        buffer,
+                        "0x%" SCNx32 " 0x%" SCNx64
+                        " %" SCNu32 " %" SCNu32 " %4095s",
+                        &hash32,
+                        &hash64,
+                        &blob_id,
+                        &blob_idx,
+                        filename
+                ) == 5)
+                {
+                    if ((*ctx)->assemblies[index].hash32 == hash32)
+                    {
+                        size_t name_length = strlen(filename);
 
-					if (name_length >= DABU_MAX_NAME)
-						name_length = DABU_MAX_NAME - 1;
+                        if (name_length >= DABU_MAX_NAME)
+                            name_length = DABU_MAX_NAME - 1;
 
-					memcpy(
-						(*ctx)->assemblies[index].name,
-						filename,
-						name_length
-					);
+                        memcpy(
+                            (*ctx)->assemblies[index].name,
+                            filename,
+                            name_length
+                        );
 
-					(*ctx)->assemblies[index]
-						.name[name_length] = '\0';
+                        (*ctx)->assemblies[index]
+                            .name[name_length] = '\0';
+                    }
+                }
 
-					return DABU_OK;
-				}
-			}
+            }
 
-		}
+            line = next_line ? next_line + 1 : end;
+        }
+    }
 
-		line = next_line ? next_line + 1 : end;
-	}
-
-	return DABU_ERR_BAD_PAYLOAD;
+	return (index == (*ctx)->count) ? DABU_OK : DABU_ERR_NOT_FOUND;
 }
 
 const char *

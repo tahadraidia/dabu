@@ -198,7 +198,7 @@ See `py/example.py` for a filter over common system assemblies.
 
 ## TODO
 
-- [ ] Harnesses for `dabu_parse_manifest()` and the combined `dabu_parse()` (both implemented, not yet fuzzed)
+- [ ] Harnesses for `dabu_parse()` (implemented, not yet fuzzed)
 - [ ] CI job: build the harness, replay `regressions/`, run a 60-second smoke fuzz
 - [ ] Finalize Java binding via JNI
 
