@@ -247,14 +247,15 @@ dabu_parse_blob(
 	size_t gentries = 0;
 	size_t i        = 0;
 	uint32_t base   = ASM_HEADER_SIZE;
-	dabu_err err;
+	dabu_err err	= 0;
+	uint32_t remaining = 0;
 
 	if (!ctx)
 		return DABU_ERR_INVALID_ARG;
 
 	*ctx = NULL;
 
-	if (!asm_bytes || asm_bytes_count < sizeof(ASM_HEADER_SIZE))
+	if (!asm_bytes || asm_bytes_count < ASM_HEADER_SIZE)
 		return  DABU_ERR_TRUNCATED;   /* Invalid file. */
 
 	asmb = asm_bytes;
@@ -263,8 +264,7 @@ dabu_parse_blob(
 	if (memcmp(asmb, &XABA_MAGIC, XABA_MAGIC_SIZE) != 0)
 		return DABU_ERR_BAD_MAGIC;   /* Invalid XABA Signature. */
 
-	if (!memcpy(&aheader, asmb, ASM_HEADER_SIZE))
-		return  DABU_ERR_TRUNCATED;   /* Memory Operation Error. */
+	memcpy(&aheader, asmb, ASM_HEADER_SIZE);
 
 	if (!aheader.entry_count)
 		return DABU_ERR_BAD_ENTRY_COUNT;   /* Invalid Descriptor Count Value. */
@@ -274,6 +274,16 @@ dabu_parse_blob(
 
 	entries  = aheader.entry_count;
 	gentries = aheader.global_entry_count;
+
+	remaining = asmc - ASM_HEADER_SIZE;
+
+	if (entries > remaining / sizeof(Assembly_Descriptor))
+		return DABU_ERR_BAD_ENTRY_COUNT;
+
+	remaining -= entries * sizeof(Assembly_Descriptor);
+
+	if (gentries > remaining / (2 * sizeof(Assembly_Hash)))
+		return DABU_ERR_BAD_ENTRY_COUNT;
 
 	uint32_t hash32_table = base + (entries * sizeof(Assembly_Descriptor));
 	uint32_t hash64_table = hash32_table + (gentries * sizeof(Assembly_Hash));
