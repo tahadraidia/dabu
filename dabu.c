@@ -11,6 +11,8 @@ const uint8_t   XABA_MAGIC[]= {0x58, 0x41, 0x42, 0x41};
 const size_t    XABA_MAGIC_SIZE = sizeof(XABA_MAGIC);    
 #define XALZ_MAGIC 0x5a4c4158
 
+#define DABU_MAX_ASSEMBLY_SIZE  (64u * 1024u * 1024u)   /* 64 MiB; largest real .NET assembly is a few MiB, so this should do. */
+
 #pragma pack(push, 1)
 struct Assembly_Header {
 	uint32_t magic;
@@ -60,6 +62,7 @@ struct XALZ_Entry {
 #pragma pack(pop)
 
 typedef struct XALZ_Entry XALZ_Entry;
+const size_t XALZ_HEADER_SIZE = sizeof(XALZ_Entry);
 
 dabu_err
 xalz_get(
@@ -293,12 +296,11 @@ dabu_parse_blob(
 	if (!*ctx)
 		return DABU_ERR_OOM;
 
-	(*ctx)->assemblies = malloc(sizeof(*(*ctx)->assemblies) * gentries);
+	(*ctx)->assemblies = calloc(gentries, sizeof(*(*ctx)->assemblies));
 
 	if (!(*ctx)->assemblies)
 	{
-		free(*ctx);
-		*ctx = NULL;
+		dabu_free(ctx);
 		return DABU_ERR_OOM;
 	}
 
@@ -334,10 +336,7 @@ dabu_parse_blob(
 
 		if (err != DABU_OK)
 		{
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
+			dabu_free(ctx);
 			return err;
 		}
 
@@ -352,12 +351,24 @@ dabu_parse_blob(
 
 		if (err != DABU_OK)
 		{
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
+			dabu_free(ctx);
 			return err;
 		}
+
+		if (dsc.data_offset > asmc || dsc.data_size > asmc - dsc.data_offset)
+		{
+			dabu_free(ctx);
+    		return DABU_ERR_TRUNCATED;
+		}
+
+		if (dsc.data_size < XALZ_HEADER_SIZE)
+		{
+			dabu_free(ctx);
+    		return DABU_ERR_BAD_DESCRIPTOR;
+		}
+
+		const uint8_t *comp = asmb + dsc.data_offset + XALZ_HEADER_SIZE;
+		size_t comp_len = dsc.data_size - XALZ_HEADER_SIZE;
 
 		err = xalz_get(
 			asmb,
@@ -368,10 +379,7 @@ dabu_parse_blob(
 
 		if (err != DABU_OK)
 		{
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
+			dabu_free(ctx);
 			return err;
 		}
 
@@ -379,66 +387,30 @@ dabu_parse_blob(
 
 		assembly->size =  xalz.size;
 
-		if (!assembly->size || assembly->size >= asmc)
+		if (!assembly->size || assembly->size > DABU_MAX_ASSEMBLY_SIZE)
 		{
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
-			return DABU_ERR_BAD_ENTRY_COUNT;
+			dabu_free(ctx);
+			return DABU_ERR_BAD_PAYLOAD;
 		}
 
 		assembly->data = malloc(assembly->size);
 
 		if (!assembly->data)
 		{
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
+			dabu_free(ctx);
 			return DABU_ERR_OOM;
 		}
 
-		if (dsc.data_size < ASM_HEADER_SIZE)
-		{
-			free(assembly->data);
-			assembly->data = NULL;
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
-			return DABU_ERR_BAD_ENTRY_COUNT;
-		}
-
-		uint32_t data_offset = dsc.data_offset;
-		uint32_t data_size = dsc.data_size - 12;
-
-		if (data_offset > asmc || data_size > asmc - data_offset)
-		{
-			free(assembly->data);
-			assembly->data = NULL;
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
-			return DABU_ERR_TRUNCATED;
-		}
-
 		int r = lz4_decompress(
-			&asmb[data_offset + 12],
+			comp,
 			assembly->data,
-			data_size,
+			comp_len,
 			assembly->size,
 			asmc);
 
-		if (!r)
+		if (r < 0 || (size_t)r != assembly->size)
 		{
-			free(assembly->data);
-			assembly->data = NULL;
-			free((*ctx)->assemblies);
-			(*ctx)->assemblies = NULL;
-			free(*ctx);
-			*ctx = NULL;
+			dabu_free(ctx);
 			return DABU_ERR_DECOMPRESS; /* LZ4 decompression failed. */
 		}
 
