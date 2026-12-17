@@ -1,205 +1,204 @@
 # DABU - .NET Xamarin/MAUI Assembly Blob Unpacker
-DABU is a tool for unpacking .NET assemblies (DLL files) from an `assemblies.blob` file. It is implemented in C and exposes an interface for easy integration and portability across other programming languages.
 
-- A cli tool can be found under `cli` directory.
-- Python bindings can be found under `py` directory.
-- Java bindings are planned and currently in the pipe line.
+DABU unpacks .NET assemblies (DLL files) from Xamarin/MAUI `assemblies.blob` stores. It is a small C library that parses raw bytes and exposes the result through an opaque context, with a CLI and Python bindings built on top.
+
+- `dabu.c` / `dabu.h`: the library
+- `cli/`: command-line tool
+- `py/`: Python bindings (CPython C-API)
+- `fuzz/`: libFuzzer harnesses, corpora and regression inputs
+- Java bindings via JNI are planned
 
 ## C Library Interface
-DABU exposes a minimal C interface to enable easy integration into other projects or languages. Here's a summary of the core API:
 
-```C
-#ifndef _DABU_H
-#define _DABU_H
+The library never opens files. Callers read the blob (and optionally the manifest) into memory and hand DABU the bytes; file I/O lives in the CLI and the bindings.
 
-#define MAX_NAME 1024
+```c
+#include "dabu.h"
 
-#include <stdint.h>
+typedef struct dabu_ctx dabu_ctx;            /* opaque */
 
-typedef struct assembly_T {
-    char name[MAX_NAME];
-    size_t size;
-    struct assembly_T *next;
-} assembly_T;
+typedef struct dabu_assembly {
+    uint64_t       hash64;
+    uint32_t       hash32;
+    uint32_t       blob_id;
+    uint32_t       blob_idx;
+    size_t         size;                     /* decompressed size */
+    const uint8_t *data;                     /* decompressed assembly, owned by ctx */
+    /* name is filled when a manifest is supplied */
+} dabu_assembly;
 
-typedef struct block_T block_T;
+enum dabu_err {
+    DABU_OK = 0,
+    DABU_ERR_INVALID_ARG,
+    DABU_ERR_TRUNCATED,
+    DABU_ERR_BAD_MAGIC,
+    DABU_ERR_BAD_VERSION,
+    DABU_ERR_BAD_ENTRY_COUNT,
+    DABU_ERR_BAD_DESCRIPTOR,
+    DABU_ERR_BAD_PAYLOAD,
+    DABU_ERR_DECOMPRESS,
+    DABU_ERR_OOM,
+    DABU_ERR_NOT_FOUND,
+    DABU_ERR__COUNT
+};
+typedef enum dabu_err dabu_err;
 
-size_t
-assemblies_dump(block_T **, const char *, assembly_T **, const bool);
+dabu_err dabu_parse_blob    (dabu_ctx **ctx, const uint8_t *blob, size_t blob_len);
+dabu_err dabu_parse_manifest(dabu_ctx **ctx, const uint8_t *manifest, size_t manifest_len);
+dabu_err dabu_parse         (dabu_ctx **ctx, const uint8_t *blob, size_t blob_len,
+                                             const uint8_t *manifest, size_t manifest_len); /* manifest may be NULL */
 
-void
-block_free(block_T **block);
-
-#endif
+size_t               dabu_count(const dabu_ctx *ctx);
+const dabu_assembly *dabu_get  (const dabu_ctx *ctx, size_t index);   /* NULL if index >= count */
+void                 dabu_free (dabu_ctx **ctx);
+const char          *dabu_strerror(dabu_err err);
 ```
 
-`assemblies_dump()` accepts:  
-- **IN** `block_T**`: memory arena pointer   
-- **IN** `const char*`:  Path to blob file   
-- **OUT** `assembly_T**`: linked list of assemblies found   
-- **IN** `bool`: whether to extract DLLs to disk   
+Contract:
+
+- On any error the return value is the reason, `*ctx` is `NULL` and nothing is allocated.
+- On success everything reachable from the context (assemblies, their data) is valid until `dabu_free()`, which also sets `*ctx` to `NULL`.
+- All sizes and offsets read from the blob are validated against the input length before use; a malformed blob yields an error code, never a crash.
 
 ### Example (C)
 
-```C
+```c
 #include <stdio.h>
 #include <stdlib.h>
 #include "dabu.h"
 
-...
-
-int
-main(int argc, char *argv[])
+int main(int argc, char *argv[])
 {
-    const char *file = NULL;
+    if (argc < 2) { fprintf(stderr, "%s <assemblies.blob>\n", argv[0]); return 1; }
 
-    //TODO: parse flag to handle dlls extraction
-    if (argc >= 2 && argv[1] && *argv[1])
-        file = argv[1];
-    else
-        help(argv[0]);
+    /* read the file into memory (error handling elided) */
+    FILE *f = fopen(argv[1], "rb");
+    fseek(f, 0, SEEK_END); long n = ftell(f); rewind(f);
+    uint8_t *buf = malloc(n); fread(buf, 1, n, f); fclose(f);
 
-    if (file && (strlen(file) > 1))
-    {
-            assembly_T *list = NULL;
-            block_T *block = NULL;
-
-            size_t count = assemblies_dump(&block, file, &list, false);
-
-            if (list && count > 0)
-            {
-                    assembly_T *iter = list;
-                    while (iter)
-                    {
-                            if (iter->name[0]) printf("%s\n", iter->name);
-                            iter = iter->next;
-                    }
-            }
-
-            block_free(&block);
+    dabu_ctx *ctx = NULL;
+    dabu_err err = dabu_parse_blob(&ctx, buf, (size_t)n);
+    if (err != DABU_OK) {
+        fprintf(stderr, "parse failed: %s\n", dabu_strerror(err));
+        free(buf);
+        return 1;
     }
 
+    for (size_t i = 0; i < dabu_count(ctx); i++) {
+        const dabu_assembly *a = dabu_get(ctx, i);
+        printf("0x%08x  %zu bytes\n", a->hash32, a->size);
+    }
+
+    dabu_free(&ctx);
+    free(buf);
     return 0;
 }
 ```
 
-### CLI TOOL
-
-##### Build
+## CLI
 
 ```sh
-cd cli
-mkdir build
-cd build
-cmake ../ -G Ninja
-ninja
+cmake -S cli -B cli/build -G Ninja
+ninja -C cli/build
+./cli/build/dabu_cli assemblies.blob
 ```
 
-##### Usage
+Prints the assemblies found in the blob. If a sibling `assemblies.manifest` exists it is used to resolve names. Run with `-h` for the extraction flags.
+
+## Fuzzing
+
+The parser is fuzzed continuously with libFuzzer under AddressSanitizer and UndefinedBehaviorSanitizer. The redesign of the API around byte buffers was done for this purpose: the earlier file-path interface could only be fuzzed out of process and could not reach the manifest parser at all.
+
+### Layout
+
+```
+fuzz/
+  mkseed.py              generates a minimal valid blob
+  blob_parser/
+    CMakeLists.txt       standalone libFuzzer build (clang only)
+    fuzz_parse_blob.c    harness for dabu_parse_blob()
+    dabu.dict            XABA/XALZ magics and the v1 version word
+    seeds/               hand-picked starting inputs (read-only)
+    corpus/              fuzzer-generated inputs (written by the fuzzer)
+    regressions/         minimised reproducers of fixed bugs
+```
+
+### Build and run
 
 ```sh
-./dabu_cli assemblies.blob
-
+cmake -S fuzz/blob_parser -B build-fuzz -DCMAKE_C_COMPILER=clang
+cmake --build build-fuzz
+cd fuzz/blob_parser
+../../build-fuzz/fuzz_blob_parse corpus/ seeds/ -dict=dabu.dict
 ```
 
-Outputs a list of DLLs found in the blob. Add flags for extraction options. 
-
-### Fuzzing
-
-AFL++ was used to harden the parser against malformed .blob inputs.
-
-##### Build for Fuzzing
+Replay the regression inputs without fuzzing (use this as a CI gate):
 
 ```sh
-mkdir fuzz && cd fuzz
-cmake ../ -DFUZZ=ON
+../../build-fuzz/fuzz_blob_parse -runs=0 regressions/
 ```
 
-##### Run a Session
+Minimise the corpus before committing it:
 
+```sh
+../../build-fuzz/fuzz_blob_parse -merge=1 corpus_min/ corpus/ seeds/ && rm -rf corpus && mv corpus_min corpus
 ```
-afl-fuzz -i in -o out -- ./fuzz_dabu_cli @@
-```
-- Ensure a valid `.blob` file is placed in `in/` directory.  
-- The binary `fuzz_dabu_cli` is AFL-instrumented.  
 
+### Harness
 
-##### Example Session: `7b99dd42d268d8b1826941096e5be55348641003`
+The harness feeds the raw input to `dabu_parse_blob()`, asserts the API contract (failure implies `ctx == NULL`; `dabu_get(ctx, count)` returns `NULL`; `dabu_free()` nulls the pointer) and touches the first and last byte of every decompressed assembly so an undersized buffer is reported by ASan rather than going unnoticed.
 
-- Observed: Segmentation faults, assertions failures  
-- Fixes: Applied and verified in the follow up sessions   
+### Findings
 
-###### Befores Fixes:
+Each fix commit quotes the sanitizer report and names the reproducer under `regressions/`. In order of discovery on the `fuzzable_api` branch:
+
+| # | Class | Where | How found |
+| --- | --- | --- | --- |
+| 1 | Undersized allocation (`sizeof` of a pointer, not the struct) | context allocation | UBSan, seed input, no mutation |
+| 2 | Heap over-read: decompressed size passed as compressed length | LZ4 call | ASan, seed input, no mutation |
+| 3 | Context leaked on error path | truncated-descriptor checks | harness contract assert |
+| 4 | Unbounded allocation from header count | assembly table | ASan allocation-size-too-big, 2 mutations |
+| 5 | Heap over-read: descriptor range not checked against blob | LZ4 call | ASan, truncated seed |
+| 6 | Heap over-read: 12-byte window in payload bounds check | LZ4 call | ASan |
+
+Findings 1 and 2 were present in code that ran correctly in the CLI and the Python extension: the overflows landed in allocator slack and nothing observed them until the sanitizers did.
+
+### Earlier AFL++ session
+
+Before the redesign the CLI binary was fuzzed with AFL++ in `@@` (file) mode. That session found segmentation faults and assertion failures which were fixed and verified in a follow-up run; its screenshots are kept for reference.
 
 ![](cli/fuzz/sc/discovery_7b99dd42d268d8b1826941096e5be55348641003.png)
-
-###### After Fixes:
-
 ![](cli/fuzz/sc/bugfixes_7b99dd42d268d8b1826941096e5be55348641003.png)
+
+Its limits motivated the current setup: one input per process, no sanitizers, and the manifest read from a path the fuzzer could not mutate.
 
 ## Python Bindings
 
-DABU exposes a simple Python API built using CPython’s C-API.
+The module wraps the same byte-based API: pass `bytes`, get a list back.
 
-### Exposed API
+```python
+import dabu
 
-```C
-...
+with open("assemblies.blob", "rb") as f:
+    blob = f.read()
 
-static PyObject* dabu_dump(PyObject* self, PyObject* args) {
-    const char *path = NULL;
-    int dump = 0;
-    
-    if (!PyArg_ParseTuple(args, "si", &path, &dump)) {
-        return PyList_New(0);
-    }
-
-...
+for a in dabu.parse(blob):          # optional second argument: manifest bytes
+    print(hex(a["hash32"]), a["size"])
 ```
 
-##### Python Method Table
-
-```C
-static PyMethodDef methods[] = {
-    {"dump", dabu_dump, METH_VARARGS, "Unpacks DLLs from the assemblies.blob file and returns a list of DLLs, or an empty list on failure."},
-    {NULL, NULL, 0, NULL}
-};
-```
-
-#### Build and Install
+Build and install:
 
 ```sh
 cd py
-py .\setup.py build
-py .\setup.py install
+python setup.py build
+python setup.py install
 ```
 
-##### Example Usage
+See `py/example.py` for a filter over common system assemblies.
 
-```py
-import re
-from sys import argv
-from dabu import dump
+## TODO
 
-# Filter common system assemblies
-regex = r'^(System\.|Mono\.|.*_Microsoft|Microsoft|Xamarin|mscorlib|Newtonsoft|Java.Interop)'
+- [ ] Harnesses for `dabu_parse_manifest()` and the combined `dabu_parse()` (both implemented, not yet fuzzed)
+- [ ] CI job: build the harness, replay `regressions/`, run a 60-second smoke fuzz
+- [ ] Finalize Java binding via JNI
 
-if __name__ == "__main__":
-	if (len(argv) - 1) < 1:
-		print("{} <blob path>".format(argv[0]));
-		exit(0);
-	blob = argv[1]
-	pattern = re.compile(regex)
-	assemblies = dump(blob, False)
-	if (len(assemblies) > 0):
-		dlls = list(filter(lambda i: not pattern.match(i['name']), assemblies))
-		print(dlls)
-
-```
-
-See `py/example.py` for usage of `dabu` module.
-
-#### TODOs
-- [ ] Add CLI flags for disk extraction  
-- [ ] Fuzz Python C extension  
-- [ ] Finalize Java binding via JNI  
