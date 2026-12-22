@@ -56,7 +56,7 @@ uint8_t
 
     ret = fread(buffer, 1, size, file);
 
-    if (ret != size)
+    if (ret != (size_t)size)
     {
         fprintf(stderr, "fread() failed\n");
         return NULL;
@@ -98,7 +98,7 @@ main(
 	size_t count		= 0;
     dabu_ctx *ctx 		= NULL;
     dabu_err err 		= DABU_OK;
-    File_Info blob_info, manifest_info;
+    File_Info blob_info = {0}, manifest_info = {0};
 
 	if (argc < 2 || argc > 4)
 	{
