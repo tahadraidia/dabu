@@ -4,6 +4,12 @@ project(dabu_cli C)
 
 option(FUZZ "Enable AFL++ fuzzing instrumentation" OFF)
 
+if (MSVC)
+    add_compile_options(-Wall /permissive-)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic -Wuninitialized -Wconversion)
+endif()
+
 set(name "dabu_cli")
 
 if(FUZZ)

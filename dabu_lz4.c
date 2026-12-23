@@ -5,11 +5,11 @@
 
 int
 lz4_decompress(
-    const uint8_t* src,
-    uint8_t* dst,
-    uint32_t size,
-    uint32_t allocated,
-    uint32_t cap
+    const uint8_t*  src,
+    uint8_t*        dst,
+    size_t          size,
+    size_t          allocated,
+    size_t          cap
 )
 {
     if (!src || !dst) return -1;
@@ -20,7 +20,7 @@ lz4_decompress(
         LZ4_decompress_safe(
             (const char*)src,
             (char*)dst,
-            size,
-            allocated
+            (int)size,
+            (int)allocated
             );
 }

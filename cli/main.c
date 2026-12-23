@@ -37,8 +37,8 @@ file_get_size(FILE *file)
 
 uint8_t
 *file_get_bytes(
-    FILE *file,
-    long size
+    FILE    *file,
+    size_t  size
 )
 {
     uint8_t *buffer = NULL;
@@ -56,7 +56,7 @@ uint8_t
 
     ret = fread(buffer, 1, size, file);
 
-    if (ret != (size_t)size)
+    if (ret != size)
     {
         fprintf(stderr, "fread() failed\n");
         return NULL;
@@ -77,7 +77,7 @@ file_get_content(FILE *file)
 
     if (!size) goto DONE;
 
-    data = file_get_bytes(file, size);
+    data = file_get_bytes(file, (size_t)size);
 
 DONE:
     return (File_Info){ size, data };
@@ -132,7 +132,13 @@ main(
     	manifest_info = file_get_content(manifest_file);
 	}
 
-    err = dabu_parse(&ctx, blob_info.data, blob_info.size, manifest_info.data, manifest_info.size);
+    err = dabu_parse(
+            &ctx,
+            blob_info.data,
+            (size_t)blob_info.size,
+            manifest_info.data,
+            (size_t)manifest_info.size
+            );
 
 	if (err != DABU_OK)
 	{

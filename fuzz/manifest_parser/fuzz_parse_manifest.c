@@ -19,6 +19,8 @@ static uint8_t blob[] = {
   0x00
 };
 
+/* TODO satisfy manifest check to explore parsing path. */
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     dabu_ctx *ctx = NULL;

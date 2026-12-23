@@ -8,7 +8,7 @@
 #include "dabu_lz4.h"
 
 const uint8_t   XABA_MAGIC[]= {0x58, 0x41, 0x42, 0x41};
-const size_t    XABA_MAGIC_SIZE = sizeof(XABA_MAGIC);    
+const size_t    XABA_MAGIC_SIZE = sizeof(XABA_MAGIC);
 #define XALZ_MAGIC 0x5a4c4158
 
 #define DABU_MAX_ASSEMBLY_SIZE  (64u * 1024u * 1024u)   /* 64 MiB; largest real .NET assembly is a few MiB, so this should do. */
@@ -67,8 +67,8 @@ const size_t XALZ_HEADER_SIZE = sizeof(XALZ_Entry);
 dabu_err
 xalz_get(
 	const uint8_t	*pool,
-	uint32_t		pool_size,
-	uint32_t    	offset,
+	size_t		    pool_size,
+	size_t    	    offset,
 	XALZ_Entry		*out
 )
 {
@@ -90,11 +90,11 @@ xalz_get(
 
 dabu_err
 descriptor_get(
-	const uint8_t  		*pool,
-	uint32_t			pool_size,
-	uint32_t			base,
-	uint32_t 			limit,
-	uint32_t 			index,
+	const uint8_t       *pool,
+	size_t			    pool_size,
+	size_t			    base,
+	size_t 			    limit,
+	size_t 			    index,
 	Assembly_Descriptor	*out
 )
 {
@@ -121,10 +121,10 @@ descriptor_get(
 dabu_err
 hash_get(
 	const uint8_t  	*pool,
-	uint32_t 		pool_size,
-	uint32_t 		base,
-	uint32_t 		limit,
-	uint32_t 		index,
+	size_t 		    pool_size,
+	size_t 		    base,
+	size_t 		    limit,
+	size_t 		    index,
 	Assembly_Hash	*out
 )
 {
@@ -195,11 +195,10 @@ dabu_parse(
 {
 	const uint8_t *mnf_b = NULL;
 	const uint8_t *asm_b = NULL;
-	bool is_mnf  	= 0; /* track if manifest is provided. */
-	size_t asm_c    = 0; 
-	size_t mnf_c	= 0; 
-	size_t i        = 0;
-	dabu_err err;
+	bool is_mnf  	= 0; /* Track if manifest is provided. */
+	size_t asm_c    = 0;
+	size_t mnf_c	= 0;
+	dabu_err err = DABU_OK;
 
 	if (!ctx)
 		return DABU_ERR_INVALID_ARG;
@@ -213,7 +212,7 @@ dabu_parse(
 		is_mnf = true;
 
 	asm_b = asm_bytes;
-	asm_c = asm_bytes_count; 
+	asm_c = asm_bytes_count;
 	mnf_b = manifest_bytes;
 	mnf_c = manifest_bytes_count;
 
@@ -242,13 +241,13 @@ dabu_parse_blob(
 {
 	const uint8_t *asmb = NULL;
 	Assembly_Header aheader = { 0 };
-	size_t asmc     = 0; 
+	size_t asmc     = 0;
 	size_t entries  = 0;
 	size_t gentries = 0;
 	size_t i        = 0;
-	uint32_t base   = ASM_HEADER_SIZE;
-	dabu_err err	= 0;
-	uint32_t remaining = 0;
+	size_t base   = ASM_HEADER_SIZE;
+	dabu_err err	= DABU_OK;
+	size_t remaining = 0;
 
 	if (!ctx)
 		return DABU_ERR_INVALID_ARG;
@@ -259,7 +258,7 @@ dabu_parse_blob(
 		return  DABU_ERR_TRUNCATED;   /* Invalid file. */
 
 	asmb = asm_bytes;
-	asmc = asm_bytes_count; 
+	asmc = asm_bytes_count;
 
 	if (memcmp(asmb, &XABA_MAGIC, XABA_MAGIC_SIZE) != 0)
 		return DABU_ERR_BAD_MAGIC;   /* Invalid XABA Signature. */
@@ -285,8 +284,8 @@ dabu_parse_blob(
 	if (gentries > remaining / (2 * sizeof(Assembly_Hash)))
 		return DABU_ERR_BAD_ENTRY_COUNT;
 
-	uint32_t hash32_table = base + (entries * sizeof(Assembly_Descriptor));
-	uint32_t hash64_table = hash32_table + (gentries * sizeof(Assembly_Hash));
+	size_t hash32_table = base + (entries * sizeof(Assembly_Descriptor));
+	size_t hash64_table = hash32_table + (gentries * sizeof(Assembly_Hash));
 
 	*ctx = malloc(sizeof(**ctx));
 
