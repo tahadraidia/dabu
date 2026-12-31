@@ -29,7 +29,6 @@ static uint8_t manifest_header[] = {
   0x78, 0x20, 0x20, 0x4e, 0x61, 0x6d, 0x65, 0x0a
 };
 
-/* TODO satisfy manifest check to explore parsing path. */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     dabu_ctx *ctx = NULL;
@@ -51,8 +50,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         __builtin_trap(); /* This should not reach as that fixed blob should always parse ok. */
 
     assert(ctx != NULL);
-
-    //ctx = calloc(1, sizeof(*ctx));
 
     err = dabu_parse_manifest(&ctx, payload, sizeof manifest_header + size);
 
