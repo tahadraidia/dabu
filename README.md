@@ -167,8 +167,8 @@ Findings 1 and 2 were present in code that ran correctly in the CLI and the Pyth
 
 Before the redesign the CLI binary was fuzzed with AFL++ in `@@` (file) mode. That session found segmentation faults and assertion failures which were fixed and verified in a follow-up run; its screenshots are kept for reference.
 
-![](cli/fuzz/sc/discovery_7b99dd42d268d8b1826941096e5be55348641003.png)
-![](cli/fuzz/sc/bugfixes_7b99dd42d268d8b1826941096e5be55348641003.png)
+![](screenshots/discovery_7b99dd42d268d8b1826941096e5be55348641003.png)
+![](screenshots/bugfixes_7b99dd42d268d8b1826941096e5be55348641003.png)
 
 Its limits motivated the current setup: one input per process, no sanitizers, and the manifest read from a path the fuzzer could not mutate.
 
