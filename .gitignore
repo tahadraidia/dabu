@@ -1,3 +1,5 @@
+fuzz/manifest_parser/corpus/*
+fuzz/blob_parser/corpus/*
 bindings/py/**/*
 !bindings/py/dabu_py.c
 !bindings/py/example.py
