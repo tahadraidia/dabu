@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <assert.h>
+#include <string.h> // memcpy()
 
 #include "dabu.h"
 
@@ -19,35 +20,54 @@ static uint8_t blob[] = {
   0x00
 };
 
-/* TODO satisfy manifest check to explore parsing path. */
+/* xxd -i seeds/empty.manifest */
+static uint8_t manifest_header[] = {
+  0x48, 0x61, 0x73, 0x68, 0x20, 0x33, 0x32, 0x20, 0x20, 0x20, 0x20, 0x20,
+  0x48, 0x61, 0x73, 0x68, 0x20, 0x36, 0x34, 0x20, 0x20, 0x20, 0x20, 0x20,
+  0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x42, 0x6c, 0x6f, 0x62,
+  0x20, 0x49, 0x44, 0x20, 0x20, 0x42, 0x6c, 0x6f, 0x62, 0x20, 0x69, 0x64,
+  0x78, 0x20, 0x20, 0x4e, 0x61, 0x6d, 0x65, 0x0a
+};
 
+/* TODO satisfy manifest check to explore parsing path. */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     dabu_ctx *ctx = NULL;
     dabu_err err = DABU_OK;
+    uint8_t *payload = NULL;
 
-#if 0
+    if (!size) return 0;
+
+    payload = malloc(sizeof manifest_header + size);
+
+    if (!payload) return 0;
+
+    memcpy(payload, &manifest_header, sizeof manifest_header);
+    memcpy(payload + sizeof manifest_header, data, size);
+
     err = dabu_parse_blob(&ctx, (const uint8_t*)&blob, sizeof blob);
 
     if (err != DABU_OK)
         __builtin_trap(); /* This should not reach as that fixed blob should always parse ok. */
 
     assert(ctx != NULL);
-#endif
 
-    ctx = calloc(1, sizeof(*ctx));
+    //ctx = calloc(1, sizeof(*ctx));
 
-    err = dabu_parse_manifest(&ctx, data, size);
+    err = dabu_parse_manifest(&ctx, payload, sizeof manifest_header + size);
 
     if (err != DABU_OK || err != DABU_ERR_NOT_FOUND)
     {
         assert(ctx != NULL);
         assert((unsigned)err < DABU_ERR__COUNT);
-        //free(ctx);
-        //ctx = NULL;
         dabu_free(&ctx);
+        free(payload);
+        payload = NULL;
         return 0;
     }
+
+    free(payload);
+    payload = NULL;
 
     assert(ctx == NULL);
 
