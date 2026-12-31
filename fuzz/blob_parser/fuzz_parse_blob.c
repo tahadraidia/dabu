@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <assert.h>
 
-#include "../dabu.h"
+#include "dabu.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {

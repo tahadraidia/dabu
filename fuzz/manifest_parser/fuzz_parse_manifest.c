@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <assert.h>
 
-#include "../dabu.h"
+#include "dabu.h"
 
 /* xxd -i ../blob_parser/seeds/minimal.bin */
 static uint8_t blob[] = {
