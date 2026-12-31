@@ -3,7 +3,7 @@
 #include <string.h>
 #include <stdbool.h>
 
-#include "../dabu.h"
+#include "dabu.h"
 
 struct File_Info {
     long    size;

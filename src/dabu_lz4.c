@@ -1,7 +1,7 @@
 #include <stdint.h>
 
 #include "dabu_lz4.h"
-#include "lib/lz4.h"
+#include "lz4.h"
 
 int
 lz4_decompress(

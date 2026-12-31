@@ -1,10 +1,7 @@
-py/**/*.pyd
-py/**/*.obj
-py/**/*.exp
-py/**/*.lib
-py/*.egg-info/*
-py/dist/*
-py/build/*
+bindings/py/**/*
+!bindings/py/dabu_py.c
+!bindings/py/example.py
+!bindings/py/setup.py
 cli/**/*.obj
 cli/**/*.exp
 cli/**/*.pdb

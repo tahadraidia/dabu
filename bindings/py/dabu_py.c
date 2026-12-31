@@ -2,7 +2,7 @@
 #include <Python.h>
 #include <stdbool.h>
 
-#include "../dabu.h"
+#include "dabu.h"
 
 static PyObject* dabu_py_parse(PyObject* self, PyObject* args) {
 
