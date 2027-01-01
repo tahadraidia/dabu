@@ -9,7 +9,12 @@
 
 const uint8_t   XABA_MAGIC[]= {0x58, 0x41, 0x42, 0x41};
 const size_t    XABA_MAGIC_SIZE = sizeof(XABA_MAGIC);
-#define XALZ_MAGIC 0x5a4c4158
+
+#if 0
+    /* TODO: implement signature check. */
+    #define XALZ_MAGIC 0x5a4c4158
+#endif
+
 
 #define DABU_MAX_ASSEMBLY_SIZE  (64u * 1024u * 1024u)   /* 64 MiB; largest real .NET assembly is a few MiB, so this should do. */
 

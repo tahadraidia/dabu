@@ -6,12 +6,6 @@ set(DABU_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 option(FUZZ "Enable AFL++ fuzzing instrumentation" OFF)
 
-if (MSVC)
-    add_compile_options(-Wall /permissive-)
-else()
-    add_compile_options(-Wall -Wextra -Wpedantic -Wuninitialized -Wconversion)
-endif()
-
 set(name "dabu_cli")
 
 if(FUZZ)
@@ -21,16 +15,39 @@ if(FUZZ)
     set(name "fuzz_dabu_cli")
 endif()
 
-set(src
-        main.c
-        "${DABU_ROOT}/thirdparty/lz4/lz4.c"
-        "${DABU_ROOT}/src/dabu_lz4.c"
-        "${DABU_ROOT}/src/dabu.c"
-        )
+add_library(lz4 STATIC
+    "${DABU_ROOT}/thirdparty/lz4/lz4.c"
+    )
 
-add_executable(${name} ${src})
+target_compile_options(lz4 PRIVATE -w)
+
+target_include_directories(lz4 SYSTEM PUBLIC
+    "${DABU_ROOT}/thirdparty/lz4"
+    )
+
+add_executable(${name}
+    main.c
+    "${DABU_ROOT}/src/dabu_lz4.c"
+    "${DABU_ROOT}/src/dabu.c"
+    )
 
 target_include_directories(${name} PRIVATE
-        "${DABU_ROOT}/include"
-        "${DABU_ROOT}/thirdparty/lz4"
-        )
+    "${DABU_ROOT}/include"
+    )
+
+target_link_libraries(${name} PRIVATE lz4)
+
+if(MSVC)
+    target_compile_options(${name} PRIVATE /Wall)
+else()
+    target_compile_options(${name} PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wuninitialized
+        -Wconversion
+        -Wunused-variable
+        -Wunused-macros
+        -Werror
+    )
+endif()
