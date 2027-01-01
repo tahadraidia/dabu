@@ -443,11 +443,11 @@ dabu_parse_manifest(
 
 	/* Validate known manifest header fields. */
 	if (
-		bytes[DABU_MANIFEST_HASH32_OFFSET] != 'H' &&
-		bytes[DABU_MANIFEST_HASH64_OFFSET] != 'H' &&
-		bytes[DABU_MANIFEST_HASH64_OFFSET] != 'B' &&
-		bytes[DABU_MANIFEST_HASH64_OFFSET] != 'B' &&
-		bytes[DABU_MANIFEST_HASH64_OFFSET] != 'N'
+		bytes[DABU_MANIFEST_HASH32_OFFSET]  != 'H' ||
+		bytes[DABU_MANIFEST_HASH64_OFFSET]  != 'H' ||
+		bytes[DABU_MANIFEST_BLOBID_OFFSET]  != 'B' ||
+		bytes[DABU_MANIFEST_BLOBIDX_OFFSET] != 'B' ||
+		bytes[DABU_MANIFEST_NAME_OFFSET]    != 'N'
 	)
 	{
 		return DABU_ERR_BAD_MAGIC;
